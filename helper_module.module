@@ -208,3 +208,60 @@ function helper_module_tokens_alter(array &$replacements, array $context, \Drupa
     $replacements[$token] = \Drupal\Core\Render\Markup::create((string) preg_replace('#</(h[1-6]|p|li|div|blockquote|ul|ol)>#i', '$0 ', (string) $replacements[$token]));
   }
 }
+
+/**
+ * Implements hook_menu_local_tasks_alter().
+ *
+ * The profile page (user/{uid}) shows no tabs. On someone else's other
+ * account pages, members see only the View and Contact tabs.
+ * Tabs for account pages (Address book, Orders, Trips, Followers, Follow
+ * requests and the like) show only on the member's own account, or for
+ * people who can administer users.
+ */
+function helper_module_menu_local_tasks_alter(array &$data, string $route_name, \Drupal\Core\Cache\RefinableCacheableDependencyInterface &$cacheability): void {
+  // The profile page itself shows no tabs: its buttons (Follow, Contact,
+  // Edit profile) are in user.html.twig.
+  if ($route_name === 'entity.user.canonical') {
+    $cacheability->addCacheContexts(['route']);
+    $data['tabs'] = [];
+    return;
+  }
+  $account = \Drupal::routeMatch()->getParameter('user');
+  if (!$account instanceof \Drupal\user\UserInterface) {
+    return;
+  }
+  $cacheability->addCacheContexts(['user', 'route']);
+  $current = \Drupal::currentUser();
+  if ((int) $current->id() === (int) $account->id() || $current->hasPermission('administer users')) {
+    return;
+  }
+  $keep = ['entity.user.canonical', 'entity.user.contact_form'];
+  foreach ($data['tabs'] as $level => $tabs) {
+    foreach ($tabs as $key => $tab) {
+      $route = isset($tab['#link']['url']) ? $tab['#link']['url']->getRouteName() : NULL;
+      if (!in_array($route, $keep, TRUE)) {
+        unset($data['tabs'][$level][$key]);
+      }
+    }
+  }
+}
+
+/**
+ * Implements hook_ENTITY_TYPE_access() for flagging entities.
+ *
+ * Flag lets only admins view flaggings ('administer flaggings'), and a
+ * member can only click a flag on something they may view. A follow
+ * request or a follow points at the followed member, who needs the
+ * Approve, Decline and Remove buttons on it: that member may view it.
+ * Nothing else changes.
+ */
+function helper_module_flagging_access(\Drupal\Core\Entity\EntityInterface $flagging, string $operation, \Drupal\Core\Session\AccountInterface $account): \Drupal\Core\Access\AccessResultInterface {
+  if ($operation === 'view'
+    && in_array($flagging->bundle(), ['follow_request', 'following'], TRUE)
+    && $flagging->get('entity_type')->value === 'user'
+    && $account->isAuthenticated()
+    && (int) $flagging->get('entity_id')->value === (int) $account->id()) {
+    return \Drupal\Core\Access\AccessResult::allowed()->cachePerUser()->addCacheableDependency($flagging);
+  }
+  return \Drupal\Core\Access\AccessResult::neutral()->cachePerUser()->addCacheableDependency($flagging);
+}
