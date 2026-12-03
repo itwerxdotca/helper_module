@@ -212,12 +212,20 @@ function helper_module_tokens_alter(array &$replacements, array $context, \Drupa
 /**
  * Implements hook_menu_local_tasks_alter().
  *
- * On someone else's profile, members see only the View and Contact tabs.
+ * The profile page (user/{uid}) shows no tabs. On someone else's other
+ * account pages, members see only the View and Contact tabs.
  * Tabs for account pages (Address book, Orders, Trips, Followers, Follow
  * requests and the like) show only on the member's own account, or for
  * people who can administer users.
  */
 function helper_module_menu_local_tasks_alter(array &$data, string $route_name, \Drupal\Core\Cache\RefinableCacheableDependencyInterface &$cacheability): void {
+  // The profile page itself shows no tabs: its buttons (Follow, Contact,
+  // Edit profile) are in user.html.twig.
+  if ($route_name === 'entity.user.canonical') {
+    $cacheability->addCacheContexts(['route']);
+    $data['tabs'] = [];
+    return;
+  }
   $account = \Drupal::routeMatch()->getParameter('user');
   if (!$account instanceof \Drupal\user\UserInterface) {
     return;
