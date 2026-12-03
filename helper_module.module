@@ -208,3 +208,32 @@ function helper_module_tokens_alter(array &$replacements, array $context, \Drupa
     $replacements[$token] = \Drupal\Core\Render\Markup::create((string) preg_replace('#</(h[1-6]|p|li|div|blockquote|ul|ol)>#i', '$0 ', (string) $replacements[$token]));
   }
 }
+
+/**
+ * Implements hook_menu_local_tasks_alter().
+ *
+ * On someone else's profile, members see only the View and Contact tabs.
+ * Tabs for account pages (Address book, Orders, Trips, Followers, Follow
+ * requests and the like) show only on the member's own account, or for
+ * people who can administer users.
+ */
+function helper_module_menu_local_tasks_alter(array &$data, string $route_name, \Drupal\Core\Cache\RefinableCacheableDependencyInterface &$cacheability): void {
+  $account = \Drupal::routeMatch()->getParameter('user');
+  if (!$account instanceof \Drupal\user\UserInterface) {
+    return;
+  }
+  $cacheability->addCacheContexts(['user', 'route']);
+  $current = \Drupal::currentUser();
+  if ((int) $current->id() === (int) $account->id() || $current->hasPermission('administer users')) {
+    return;
+  }
+  $keep = ['entity.user.canonical', 'entity.user.contact_form'];
+  foreach ($data['tabs'] as $level => $tabs) {
+    foreach ($tabs as $key => $tab) {
+      $route = isset($tab['#link']['url']) ? $tab['#link']['url']->getRouteName() : NULL;
+      if (!in_array($route, $keep, TRUE)) {
+        unset($data['tabs'][$level][$key]);
+      }
+    }
+  }
+}
