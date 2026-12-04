@@ -3,3 +3,10 @@ services:
     class: Drupal\helper_module\Plugin\Helper\HelperManager
     parent: default_plugin_manager
     arguments: ['@container.namespaces', '@module_handler', '@cache.discovery']
+
+# Real-name URLs for pages under a member's account (UserPathHelper).
+  helper_module.path_processor.user_real_name:
+    class: Drupal\helper_module\PathProcessor\UserRealNamePathProcessor
+    tags:
+      - { name: path_processor_inbound, priority: 110 }
+      - { name: path_processor_outbound, priority: 250 }
