@@ -6,3 +6,39 @@ helper_module.city_autocomplete:
   requirements:
     _permission: 'access content'
     province: \d+
+
+# Trips page: Add to trip and Remove (TripStopsController, TripStopsHelper).
+# POST only, with a CSRF token; the helper checks the trip is the member's.
+helper_module.trip_add:
+  path: '/trip/{node}/add/{place}'
+  defaults:
+    _controller: '\Drupal\helper_module\Controller\TripStopsController::add'
+  methods: [POST]
+  requirements:
+    _user_is_logged_in: 'TRUE'
+    _csrf_token: 'TRUE'
+    node: \d+
+    place: \d+
+  options:
+    parameters:
+      node:
+        type: entity:node
+      place:
+        type: entity:node
+
+helper_module.trip_remove:
+  path: '/trip/{node}/remove/{stop}'
+  defaults:
+    _controller: '\Drupal\helper_module\Controller\TripStopsController::remove'
+  methods: [POST]
+  requirements:
+    _user_is_logged_in: 'TRUE'
+    _csrf_token: 'TRUE'
+    node: \d+
+    stop: \d+
+  options:
+    parameters:
+      node:
+        type: entity:node
+      stop:
+        type: entity:node
