@@ -6,10 +6,14 @@ namespace Drupal\helper_module\Controller;
 
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\node\NodeInterface;
+use Drupal\taxonomy\TermInterface;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Request;
 
 /**
- * Add to trip and Remove on the Trips page (see TripStopsHelper).
+ * Add to trip (places and towns), Remove and stop order on the Trips page
+ * (TripStopsHelper).
  *
  * POST only, with a CSRF token (helper_module.routing.yml), so a reload, a
  * preload or a service worker never repeats a change. Each sends the
@@ -45,6 +49,48 @@ class TripStopsController extends ControllerBase {
   }
 
   /**
+   * Adds a town to a trip.
+   */
+  public function addTown(NodeInterface $node, TermInterface $taxonomy_term): RedirectResponse {
+    $result = $this->helper('addTown')?->addTown($node, $taxonomy_term, $this->currentUser());
+    $messages = [
+      'added' => $this->t('@town added to @trip.', ['@town' => $taxonomy_term->label(), '@trip' => $node->label()]),
+      'exists' => $this->t('@town is already on @trip.', ['@town' => $taxonomy_term->label(), '@trip' => $node->label()]),
+    ];
+    $this->report($result, $messages);
+    return $this->backToTrips();
+  }
+
+  /**
+   * Removes a town, and its places, from a trip.
+   */
+  public function removeTown(NodeInterface $node, TermInterface $taxonomy_term): RedirectResponse {
+    $result = $this->helper('removeTown')?->removeTown($node, $taxonomy_term, $this->currentUser());
+    $messages = [
+      'removed' => $this->t('@town removed from @trip.', ['@town' => $taxonomy_term->label(), '@trip' => $node->label()]),
+      'missing' => $this->t('@town is no longer on @trip.', ['@town' => $taxonomy_term->label(), '@trip' => $node->label()]),
+    ];
+    $this->report($result, $messages);
+    return $this->backToTrips();
+  }
+
+  /**
+   * Saves the stops' new order after a drag (js/trip-stops.js).
+   *
+   * Expects JSON {"stops": [ids in their new order]} and answers JSON
+   * {"status": "saved"|"mismatch"|"denied"|"busy"|"error"}.
+   */
+  public function order(Request $request, NodeInterface $node): JsonResponse {
+    $data = json_decode((string) $request->getContent(), TRUE);
+    $stops = is_array($data['stops'] ?? NULL) ? $data['stops'] : NULL;
+    if ($stops === NULL) {
+      return new JsonResponse(['status' => 'error'], 400);
+    }
+    $result = $this->helper('reorderStops')?->reorderStops($node, $stops, $this->currentUser()) ?? 'error';
+    return new JsonResponse(['status' => $result], $result === 'saved' ? 200 : 409);
+  }
+
+  /**
    * Loads the TripStopsHelper plugin, as the module's hooks do.
    */
   private function helper(string $method): ?object {
@@ -77,10 +123,11 @@ class TripStopsController extends ControllerBase {
   }
 
   /**
-   * The member's Trips page.
+   * The member's Trips page (a form's ?destination, such as the Bucket
+   * list page, takes precedence: Drupal's redirect handling uses it).
    */
   private function backToTrips(): RedirectResponse {
-    return $this->redirect('view.tc_trips.page_1', ['user' => $this->currentUser()->id()], [], 303);
+    return $this->redirect('view.tc_trips_itineraries.page_1', ['user' => $this->currentUser()->id()], [], 303);
   }
 
 }

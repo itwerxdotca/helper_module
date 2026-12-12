@@ -10,3 +10,10 @@ services:
     tags:
       - { name: path_processor_inbound, priority: 110 }
       - { name: path_processor_outbound, priority: 250 }
+
+# Sends a logged-in member from /trips and /bucket-list to their own page
+# (OwnPageRedirectHelper).
+  helper_module.own_page_redirect_subscriber:
+    class: Drupal\helper_module\EventSubscriber\OwnPageRedirectSubscriber
+    tags:
+      - { name: event_subscriber }

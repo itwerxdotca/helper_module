@@ -42,3 +42,52 @@ helper_module.trip_remove:
         type: entity:node
       stop:
         type: entity:node
+
+helper_module.trip_order:
+  path: '/trip/{node}/order'
+  defaults:
+    _controller: '\Drupal\helper_module\Controller\TripStopsController::order'
+  methods: [POST]
+  requirements:
+    _user_is_logged_in: 'TRUE'
+    _csrf_token: 'TRUE'
+    node: \d+
+  options:
+    parameters:
+      node:
+        type: entity:node
+
+helper_module.trip_add_town:
+  path: '/trip/{node}/add-town/{taxonomy_term}'
+  defaults:
+    _controller: '\Drupal\helper_module\Controller\TripStopsController::addTown'
+  methods: [POST]
+  requirements:
+    _user_is_logged_in: 'TRUE'
+    _csrf_token: 'TRUE'
+    node: \d+
+    taxonomy_term: \d+
+  options:
+    parameters:
+      node:
+        type: entity:node
+      taxonomy_term:
+        type: entity:taxonomy_term
+
+
+helper_module.trip_remove_town:
+  path: '/trip/{node}/remove-town/{taxonomy_term}'
+  defaults:
+    _controller: '\Drupal\helper_module\Controller\TripStopsController::removeTown'
+  methods: [POST]
+  requirements:
+    _user_is_logged_in: 'TRUE'
+    _csrf_token: 'TRUE'
+    node: \d+
+    taxonomy_term: \d+
+  options:
+    parameters:
+      node:
+        type: entity:node
+      taxonomy_term:
+        type: entity:taxonomy_term
