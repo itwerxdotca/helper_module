@@ -8,8 +8,23 @@ helper_module.account_trips:
   weight: -5
 
 helper_module.account_bucket_list:
-  title: 'My Bucket list'
+  title: 'My bucket list'
   route_name: view.tc_trips.page_1
   menu_name: account
   class: Drupal\helper_module\Plugin\Menu\CurrentUserLink
   weight: -4
+
+# Followers and Follow requests are not account tabs; they live here.
+helper_module.account_followers:
+  title: 'Followers'
+  route_name: view.tc_followers.page_1
+  menu_name: account
+  class: Drupal\helper_module\Plugin\Menu\CurrentUserLink
+  weight: -3
+
+helper_module.account_follow_requests:
+  title: 'Follow requests'
+  route_name: view.tc_follow_requests.page_1
+  menu_name: account
+  class: Drupal\helper_module\Plugin\Menu\CurrentUserLink
+  weight: -2
