@@ -1,0 +1,8 @@
+# Second row under the Settings tab (the account edit form): Account is the
+# edit form itself, so it shows first in that row. Commerce's Address book,
+# Payment methods and Orders join it there (UserTabsHelper::alterTaskDefinitions()).
+helper_module.user_settings_account:
+  title: 'Account'
+  route_name: entity.user.edit_form
+  parent_id: entity.user.edit_form
+  weight: -10

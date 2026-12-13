@@ -210,9 +210,33 @@ function helper_module_tokens_alter(array &$replacements, array $context, \Drupa
 }
 
 /**
+ * Implements hook_local_tasks_alter().
+ *
+ * Commerce's account tabs under Settings (see UserTabsHelper).
+ */
+function helper_module_local_tasks_alter(array &$local_tasks): void {
+  $helper_manager = \Drupal::service('plugin.manager.helper');
+  try {
+    $tabs_helper = $helper_manager->createInstance('user_tabs');
+    if (method_exists($tabs_helper, 'alterTaskDefinitions')) {
+      $tabs_helper->alterTaskDefinitions($local_tasks);
+    }
+    else {
+      throw new \LogicException('The UserTabsHelper plugin is missing the required method alterTaskDefinitions.');
+    }
+  }
+  catch (\Exception $e) {
+    \Drupal::logger('helper_module')->error('An error occurred while loading the UserTabsHelper plugin: @message', [
+      '@message' => $e->getMessage(),
+    ]);
+  }
+}
+
+/**
  * Implements hook_menu_local_tasks_alter().
  *
- * Account tabs on other members' pages (see UserTabsHelper).
+ * Account tabs: labels, order, the More tab, and other members' pages (see
+ * UserTabsHelper).
  */
 function helper_module_menu_local_tasks_alter(array &$data, string $route_name, \Drupal\Core\Cache\RefinableCacheableDependencyInterface &$cacheability): void {
   if ($route_name !== 'entity.user.canonical' && !\Drupal::routeMatch()->getParameter('user')) {
