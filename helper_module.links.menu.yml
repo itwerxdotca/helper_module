@@ -1,14 +1,14 @@
 # Links in the User account menu (right offcanvas) to the logged-in member's
 # own account pages. CurrentUserLink fills in their uid.
 helper_module.account_trips:
-  title: 'Trips'
+  title: 'My trips'
   route_name: view.tc_trips_itineraries.page_1
   menu_name: account
   class: Drupal\helper_module\Plugin\Menu\CurrentUserLink
   weight: -5
 
 helper_module.account_bucket_list:
-  title: 'Bucket list'
+  title: 'My Bucket list'
   route_name: view.tc_trips.page_1
   menu_name: account
   class: Drupal\helper_module\Plugin\Menu\CurrentUserLink
