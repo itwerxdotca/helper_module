@@ -285,3 +285,29 @@ function helper_module_flagging_access(\Drupal\Core\Entity\EntityInterface $flag
     return \Drupal\Core\Access\AccessResult::neutral();
   }
 }
+
+/**
+ * Implements hook_index_now_url_alter().
+ *
+ * The real-name form of each URL sent to IndexNow (see UserPathHelper).
+ * IndexNow builds the old URL of a renamed page from the stored alias, so a
+ * trip went out as /user/39/trips/... instead of
+ * /user/ron-mac-quarrie/trips/....
+ */
+function helper_module_index_now_url_alter(string &$url, array $context): void {
+  $helper_manager = \Drupal::service('plugin.manager.helper');
+  try {
+    $path_helper = $helper_manager->createInstance('user_path');
+    if (method_exists($path_helper, 'publicUrl')) {
+      $url = $path_helper->publicUrl($url);
+    }
+    else {
+      throw new \LogicException('The UserPathHelper plugin is missing the required method publicUrl.');
+    }
+  }
+  catch (\Exception $e) {
+    \Drupal::logger('helper_module')->error('An error occurred while loading the UserPathHelper plugin: @message', [
+      '@message' => $e->getMessage(),
+    ]);
+  }
+}
