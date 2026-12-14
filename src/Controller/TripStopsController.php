@@ -17,7 +17,10 @@ use Symfony\Component\HttpFoundation\Request;
  *
  * POST only, with a CSRF token (helper_module.routing.yml), so a reload, a
  * preload or a service worker never repeats a change. Each sends the
- * member back to their Trips page with a short message.
+ * member back to their Trips page with a short message. Adding takes the
+ * item off the bucket list and removing puts it back (TripStopsHelper), so
+ * the messages say so. A new order that can't be saved leaves an error for
+ * the reload that follows (js/trip-stops.js).
  */
 class TripStopsController extends ControllerBase {
 
@@ -27,7 +30,7 @@ class TripStopsController extends ControllerBase {
   public function add(NodeInterface $node, NodeInterface $place): RedirectResponse {
     $result = $this->helper('addPlace')?->addPlace($node, $place, $this->currentUser());
     $messages = [
-      'added' => $this->t('@place added to @trip.', ['@place' => $place->label(), '@trip' => $node->label()]),
+      'added' => $this->t('@place moved from your bucket list to @trip.', ['@place' => $place->label(), '@trip' => $node->label()]),
       'exists' => $this->t('@place is already on @trip.', ['@place' => $place->label(), '@trip' => $node->label()]),
     ];
     $this->report($result, $messages);
@@ -41,7 +44,7 @@ class TripStopsController extends ControllerBase {
     $label = $stop->label();
     $result = $this->helper('removeStop')?->removeStop($node, $stop, $this->currentUser());
     $messages = [
-      'removed' => $this->t('@place removed from @trip.', ['@place' => $label, '@trip' => $node->label()]),
+      'removed' => $this->t('@place removed from @trip and put back on your bucket list.', ['@place' => $label, '@trip' => $node->label()]),
       'missing' => $this->t('That stop is no longer on @trip.', ['@trip' => $node->label()]),
     ];
     $this->report($result, $messages);
@@ -54,7 +57,7 @@ class TripStopsController extends ControllerBase {
   public function addTown(NodeInterface $node, TermInterface $taxonomy_term): RedirectResponse {
     $result = $this->helper('addTown')?->addTown($node, $taxonomy_term, $this->currentUser());
     $messages = [
-      'added' => $this->t('@town added to @trip.', ['@town' => $taxonomy_term->label(), '@trip' => $node->label()]),
+      'added' => $this->t('@town moved from your bucket list to @trip.', ['@town' => $taxonomy_term->label(), '@trip' => $node->label()]),
       'exists' => $this->t('@town is already on @trip.', ['@town' => $taxonomy_term->label(), '@trip' => $node->label()]),
     ];
     $this->report($result, $messages);
@@ -67,7 +70,7 @@ class TripStopsController extends ControllerBase {
   public function removeTown(NodeInterface $node, TermInterface $taxonomy_term): RedirectResponse {
     $result = $this->helper('removeTown')?->removeTown($node, $taxonomy_term, $this->currentUser());
     $messages = [
-      'removed' => $this->t('@town removed from @trip.', ['@town' => $taxonomy_term->label(), '@trip' => $node->label()]),
+      'removed' => $this->t('@town and its places removed from @trip and put back on your bucket list.', ['@town' => $taxonomy_term->label(), '@trip' => $node->label()]),
       'missing' => $this->t('@town is no longer on @trip.', ['@town' => $taxonomy_term->label(), '@trip' => $node->label()]),
     ];
     $this->report($result, $messages);
@@ -78,16 +81,29 @@ class TripStopsController extends ControllerBase {
    * Saves the stops' new order after a drag (js/trip-stops.js).
    *
    * Expects JSON {"stops": [ids in their new order]} and answers JSON
-   * {"status": "saved"|"mismatch"|"denied"|"busy"|"error"}.
+   * {"status": "saved"|"mismatch"|"denied"|"busy"|"error"}. When the order
+   * isn't saved, the page reloads to show the saved order, with an error
+   * message saying so.
    */
   public function order(Request $request, NodeInterface $node): JsonResponse {
     $data = json_decode((string) $request->getContent(), TRUE);
     $stops = is_array($data['stops'] ?? NULL) ? $data['stops'] : NULL;
     if ($stops === NULL) {
+      $this->orderNotSaved();
       return new JsonResponse(['status' => 'error'], 400);
     }
     $result = $this->helper('reorderStops')?->reorderStops($node, $stops, $this->currentUser()) ?? 'error';
+    if ($result !== 'saved') {
+      $this->orderNotSaved();
+    }
     return new JsonResponse(['status' => $result], $result === 'saved' ? 200 : 409);
+  }
+
+  /**
+   * The message shown after the reload when a new order wasn't saved.
+   */
+  private function orderNotSaved(): void {
+    $this->messenger()->addError($this->t("Your new order couldn't be saved. This is the saved order."));
   }
 
   /**
