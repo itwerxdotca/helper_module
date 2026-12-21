@@ -383,3 +383,62 @@ function helper_module_node_update(\Drupal\node\NodeInterface $node): void {
     ]);
   }
 }
+
+/**
+ * Implements hook_entity_field_access().
+ *
+ * Private profiles and owner-only fields (ProfilePrivacyHelper): on a
+ * private account only followers see more than the name, picture and
+ * banner; trip and stop dates and stop notes only for the owner. Covers
+ * pages, Views, JSON:API and REST alike.
+ */
+function helper_module_entity_field_access(string $operation, \Drupal\Core\Field\FieldDefinitionInterface $field_definition, \Drupal\Core\Session\AccountInterface $account, ?\Drupal\Core\Field\FieldItemListInterface $items = NULL): \Drupal\Core\Access\AccessResultInterface {
+  $helper_manager = \Drupal::service('plugin.manager.helper');
+  try {
+    $privacy_helper = $helper_manager->createInstance('profile_privacy');
+    if (method_exists($privacy_helper, 'fieldAccess')) {
+      return $privacy_helper->fieldAccess($operation, $field_definition, $account, $items);
+    }
+    throw new \LogicException('The ProfilePrivacyHelper plugin is missing the required method fieldAccess.');
+  }
+  catch (\Exception $e) {
+    \Drupal::logger('helper_module')->error('An error occurred while loading the ProfilePrivacyHelper plugin: @message', [
+      '@message' => $e->getMessage(),
+    ]);
+    // Fail closed for member fields: only base fields (the name) show.
+    if ($operation === 'view' && $items && $items->getEntity() instanceof \Drupal\user\UserInterface && !$field_definition->getFieldStorageDefinition()->isBaseField()) {
+      return \Drupal\Core\Access\AccessResult::forbidden()->setCacheMaxAge(0);
+    }
+    return \Drupal\Core\Access\AccessResult::neutral();
+  }
+}
+
+/**
+ * Implements hook_preprocess_HOOK() for user templates.
+ *
+ * profile_open: whether the viewer may see the whole profile, for the parts
+ * user.html.twig reads straight from the account (social links, Member
+ * since). The page's cache already varies by viewer through field access.
+ */
+function helper_module_preprocess_user(array &$variables): void {
+  $variables['profile_open'] = FALSE;
+  $member = $variables['elements']['#user'] ?? NULL;
+  if (!$member instanceof \Drupal\user\UserInterface) {
+    return;
+  }
+  $helper_manager = \Drupal::service('plugin.manager.helper');
+  try {
+    $privacy_helper = $helper_manager->createInstance('profile_privacy');
+    if (method_exists($privacy_helper, 'canSeeProfile')) {
+      $variables['profile_open'] = $privacy_helper->canSeeProfile($member, \Drupal::currentUser());
+    }
+    else {
+      throw new \LogicException('The ProfilePrivacyHelper plugin is missing the required method canSeeProfile.');
+    }
+  }
+  catch (\Exception $e) {
+    \Drupal::logger('helper_module')->error('An error occurred while loading the ProfilePrivacyHelper plugin: @message', [
+      '@message' => $e->getMessage(),
+    ]);
+  }
+}
