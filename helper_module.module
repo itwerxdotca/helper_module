@@ -311,3 +311,75 @@ function helper_module_index_now_url_alter(string &$url, array $context): void {
     ]);
   }
 }
+
+/**
+ * Implements hook_node_access_records().
+ *
+ * Audience: who may view items with field_audience and the child items that
+ * follow them (AudienceHelper). Other content types get core's default.
+ */
+function helper_module_node_access_records(\Drupal\node\NodeInterface $node): array {
+  $helper_manager = \Drupal::service('plugin.manager.helper');
+  try {
+    $audience_helper = $helper_manager->createInstance('audience');
+    if (method_exists($audience_helper, 'records')) {
+      return $audience_helper->records($node);
+    }
+    throw new \LogicException('The AudienceHelper plugin is missing the required method records.');
+  }
+  catch (\Exception $e) {
+    \Drupal::logger('helper_module')->error('An error occurred while loading the AudienceHelper plugin: @message', [
+      '@message' => $e->getMessage(),
+    ]);
+    // Fail closed for items with an audience: the owner's only.
+    if ($node->hasField('field_audience')) {
+      return [['realm' => 'tc_audience_owner', 'gid' => (int) $node->getOwnerId(), 'grant_view' => 1, 'grant_update' => 0, 'grant_delete' => 0]];
+    }
+    return [];
+  }
+}
+
+/**
+ * Implements hook_node_grants().
+ *
+ * The audience grants a member holds (AudienceHelper).
+ */
+function helper_module_node_grants(\Drupal\Core\Session\AccountInterface $account, string $operation): array {
+  $helper_manager = \Drupal::service('plugin.manager.helper');
+  try {
+    $audience_helper = $helper_manager->createInstance('audience');
+    if (method_exists($audience_helper, 'grants')) {
+      return $audience_helper->grants($account, $operation);
+    }
+    throw new \LogicException('The AudienceHelper plugin is missing the required method grants.');
+  }
+  catch (\Exception $e) {
+    \Drupal::logger('helper_module')->error('An error occurred while loading the AudienceHelper plugin: @message', [
+      '@message' => $e->getMessage(),
+    ]);
+    return [];
+  }
+}
+
+/**
+ * Implements hook_ENTITY_TYPE_update() for node entities.
+ *
+ * When a trip's audience changes, its stops follow (AudienceHelper).
+ */
+function helper_module_node_update(\Drupal\node\NodeInterface $node): void {
+  $helper_manager = \Drupal::service('plugin.manager.helper');
+  try {
+    $audience_helper = $helper_manager->createInstance('audience');
+    if (method_exists($audience_helper, 'syncChildren')) {
+      $audience_helper->syncChildren($node);
+    }
+    else {
+      throw new \LogicException('The AudienceHelper plugin is missing the required method syncChildren.');
+    }
+  }
+  catch (\Exception $e) {
+    \Drupal::logger('helper_module')->error('An error occurred while loading the AudienceHelper plugin: @message', [
+      '@message' => $e->getMessage(),
+    ]);
+  }
+}
