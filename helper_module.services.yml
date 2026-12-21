@@ -24,3 +24,9 @@ services:
     class: Drupal\helper_module\IndexNow\PublishedOnlyIndexNow
     decorates: index_now.indexnow
     arguments: ['@.inner']
+
+# Personal contact form only between mutual followers (ProfilePrivacyHelper).
+  helper_module.contact_route_subscriber:
+    class: Drupal\helper_module\Routing\ContactRouteSubscriber
+    tags:
+      - { name: event_subscriber }
