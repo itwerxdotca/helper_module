@@ -91,3 +91,14 @@ helper_module.trip_remove_town:
         type: entity:node
       taxonomy_term:
         type: entity:taxonomy_term
+
+# "Confirm it's you" (ConfirmIdentityForm, ConfirmIdentityHelper): the
+# member's password again before a sensitive action; lasts 10 minutes.
+# Callers link here with ?destination= (ConfirmIdentityHelper::url()).
+helper_module.confirm_identity:
+  path: '/user/confirm'
+  defaults:
+    _form: '\Drupal\helper_module\Form\ConfirmIdentityForm'
+    _title: "Confirm it's you"
+  requirements:
+    _user_is_logged_in: 'TRUE'
