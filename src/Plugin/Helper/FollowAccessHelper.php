@@ -27,6 +27,10 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * "Followers of the owner" picker (FollowersSelection), which Shared with
  * uses on any content type. followingIds() lists the accounts a member
  * follows, for the Followers audience (AudienceHelper).
+ *
+ * hasPendingRequest() says whether a member is waiting for an account's
+ * approval; until then the Follow link is refused (FollowRouteSubscriber),
+ * so a second click can't get around it.
  */
 #[Helper(
   id: 'follow_access',
@@ -45,6 +49,11 @@ class FollowAccessHelper extends HelperBase implements ContainerFactoryPluginInt
    * The flag of an approved follow.
    */
   public const FOLLOWING_FLAG = 'following';
+
+  /**
+   * The flag of a request waiting for approval.
+   */
+  public const REQUEST_FLAG = 'follow_request';
 
   /**
    * Followed account IDs per member, for the rest of the request.
@@ -147,6 +156,29 @@ class FollowAccessHelper extends HelperBase implements ContainerFactoryPluginInt
     self::$following[$uid] = array_map(static fn (array $row): int => (int) $row['entity_id'], $rows);
   }
   return self::$following[$uid];
+  }
+
+  /**
+   * Whether a member's follow request to an account is still waiting.
+   *
+   * @param int $uid
+   *   The member who asked.
+   * @param int $followed
+   *   The account they asked to follow.
+   */
+  public function hasPendingRequest(int $uid, int $followed): bool {
+    if ($uid <= 0 || $followed <= 0) {
+      return FALSE;
+    }
+    return (bool) $this->entityTypeManager->getStorage('flagging')->getQuery()
+      ->accessCheck(FALSE)
+      ->condition('flag_id', self::REQUEST_FLAG)
+      ->condition('entity_type', 'user')
+      ->condition('entity_id', (string) $followed)
+      ->condition('uid', $uid)
+      ->range(0, 1)
+      ->count()
+      ->execute();
   }
 
 }
