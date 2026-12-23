@@ -102,3 +102,17 @@ helper_module.confirm_identity:
     _title: "Confirm it's you"
   requirements:
     _user_is_logged_in: 'TRUE'
+
+# "Confirm it's you" from a pop-up (ConfirmIdentityController; the theme's
+# js/header-height.js): POST {"password": ...}, JSON back. Same check, 10
+# minutes and login lockout as /user/confirm.
+helper_module.confirm_identity_check:
+  path: '/user/confirm/check'
+  defaults:
+    _controller: '\Drupal\helper_module\Controller\ConfirmIdentityController::check'
+  methods: [POST]
+  requirements:
+    _user_is_logged_in: 'TRUE'
+    _csrf_token: 'TRUE'
+  options:
+    no_cache: TRUE

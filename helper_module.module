@@ -442,3 +442,56 @@ function helper_module_preprocess_user(array &$variables): void {
     ]);
   }
 }
+
+/**
+ * Implements hook_form_FORM_ID_alter() for user_form.
+ *
+ * Private account on the Account form (ProfilePrivacyHelper): an empty
+ * setting shows ticked, and on the member's own private account the box is
+ * locked until they confirm it's them (ConfirmIdentityHelper).
+ */
+function helper_module_form_user_form_alter(array &$form, FormStateInterface $form_state): void {
+  $helper_manager = \Drupal::service('plugin.manager.helper');
+  try {
+    $privacy_helper = $helper_manager->createInstance('profile_privacy');
+    if (method_exists($privacy_helper, 'alterAccountForm')) {
+      $privacy_helper->alterAccountForm($form, $form_state);
+    }
+    else {
+      throw new \LogicException('The ProfilePrivacyHelper plugin is missing the required method alterAccountForm.');
+    }
+  }
+  catch (\Exception $e) {
+    \Drupal::logger('helper_module')->error('An error occurred while loading the ProfilePrivacyHelper plugin: @message', [
+      '@message' => $e->getMessage(),
+    ]);
+  }
+}
+
+/**
+ * Implements hook_entity_bundle_field_info_alter().
+ *
+ * Adds the "Confirm it's you" rule to Private account
+ * (ProfilePrivacyHelper::addFieldConstraints(),
+ * PrivateAccountConfirmedConstraint), so every save path follows it.
+ */
+function helper_module_entity_bundle_field_info_alter(array &$fields, \Drupal\Core\Entity\EntityTypeInterface $entity_type, string $bundle): void {
+  if ($entity_type->id() !== 'user') {
+    return;
+  }
+  $helper_manager = \Drupal::service('plugin.manager.helper');
+  try {
+    $privacy_helper = $helper_manager->createInstance('profile_privacy');
+    if (method_exists($privacy_helper, 'addFieldConstraints')) {
+      $privacy_helper->addFieldConstraints($fields, $entity_type->id());
+    }
+    else {
+      throw new \LogicException('The ProfilePrivacyHelper plugin is missing the required method addFieldConstraints.');
+    }
+  }
+  catch (\Exception $e) {
+    \Drupal::logger('helper_module')->error('An error occurred while loading the ProfilePrivacyHelper plugin: @message', [
+      '@message' => $e->getMessage(),
+    ]);
+  }
+}
