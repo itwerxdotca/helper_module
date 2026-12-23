@@ -116,3 +116,30 @@ helper_module.confirm_identity_check:
     _csrf_token: 'TRUE'
   options:
     no_cache: TRUE
+
+# Notifications (NotificationController, NotificationHelper). Under /user/ so
+# the installed app never caches them. "open" marks the member's own
+# notification as seen and goes to what it is about; "seen" clears the count
+# when the account menu opens (the theme's js/header-height.js), with core's
+# X-CSRF-Token header from /session/token.
+helper_module.notification_open:
+  path: '/user/notifications/{id}/open'
+  defaults:
+    _controller: '\Drupal\helper_module\Controller\NotificationController::open'
+  methods: [GET]
+  requirements:
+    _user_is_logged_in: 'TRUE'
+    id: \d+
+  options:
+    no_cache: TRUE
+
+helper_module.notifications_seen:
+  path: '/user/notifications/seen'
+  defaults:
+    _controller: '\Drupal\helper_module\Controller\NotificationController::seen'
+  methods: [POST]
+  requirements:
+    _user_is_logged_in: 'TRUE'
+    _csrf_request_header_token: 'TRUE'
+  options:
+    no_cache: TRUE
