@@ -495,3 +495,27 @@ function helper_module_entity_bundle_field_info_alter(array &$fields, \Drupal\Co
     ]);
   }
 }
+
+/**
+ * Implements hook_ENTITY_TYPE_insert() for danse_event entities.
+ *
+ * Notifications appear right away instead of at the next cron run
+ * (NotificationHelper).
+ */
+function helper_module_danse_event_insert(\Drupal\Core\Entity\EntityInterface $event): void {
+  $helper_manager = \Drupal::service('plugin.manager.helper');
+  try {
+    $notification_helper = $helper_manager->createInstance('notifications');
+    if (method_exists($notification_helper, 'createNow')) {
+      $notification_helper->createNow();
+    }
+    else {
+      throw new \LogicException('The NotificationHelper plugin is missing the required method createNow.');
+    }
+  }
+  catch (\Exception $e) {
+    \Drupal::logger('helper_module')->error('An error occurred while loading the NotificationHelper plugin: @message', [
+      '@message' => $e->getMessage(),
+    ]);
+  }
+}
