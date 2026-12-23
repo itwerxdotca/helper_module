@@ -30,3 +30,10 @@ services:
     class: Drupal\helper_module\Routing\ContactRouteSubscriber
     tags:
       - { name: event_subscriber }
+
+# No direct follow while a follow request is waiting for approval
+# (FollowAccessHelper::hasPendingRequest()).
+  helper_module.follow_route_subscriber:
+    class: Drupal\helper_module\Routing\FollowRouteSubscriber
+    tags:
+      - { name: event_subscriber }
