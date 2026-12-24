@@ -174,6 +174,13 @@ class ProfilePrivacyHelper extends HelperBase implements ContainerFactoryPluginI
     $entity = $items->getEntity();
     $name = $field_definition->getName();
 
+    // Notification switches: the member's own and admins', always.
+    if ($entity instanceof UserInterface && NotificationHelper::isSwitch($name)) {
+      $own = $account->isAuthenticated() && (int) $entity->id() === (int) $account->id();
+      return AccessResult::forbiddenIf(!$own && !$account->hasPermission('administer users'))
+        ->cachePerUser();
+    }
+
     if ($entity instanceof UserInterface) {
       if ($field_definition->getFieldStorageDefinition()->isBaseField() || in_array($name, self::OPEN_USER_FIELDS, TRUE)) {
         return AccessResult::neutral();
