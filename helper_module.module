@@ -364,7 +364,8 @@ function helper_module_node_grants(\Drupal\Core\Session\AccountInterface $accoun
 /**
  * Implements hook_ENTITY_TYPE_update() for node entities.
  *
- * When a trip's audience changes, its stops follow (AudienceHelper).
+ * When a trip's audience changes, its stops follow (AudienceHelper). Then
+ * the members it is shared with are told what changed (NotificationHelper).
  */
 function helper_module_node_update(\Drupal\node\NodeInterface $node): void {
   $helper_manager = \Drupal::service('plugin.manager.helper');
@@ -379,6 +380,43 @@ function helper_module_node_update(\Drupal\node\NodeInterface $node): void {
   }
   catch (\Exception $e) {
     \Drupal::logger('helper_module')->error('An error occurred while loading the AudienceHelper plugin: @message', [
+      '@message' => $e->getMessage(),
+    ]);
+  }
+  try {
+    $notification_helper = $helper_manager->createInstance('notifications');
+    if (method_exists($notification_helper, 'itemSaved')) {
+      $notification_helper->itemSaved($node);
+    }
+    else {
+      throw new \LogicException('The NotificationHelper plugin is missing the required method itemSaved.');
+    }
+  }
+  catch (\Exception $e) {
+    \Drupal::logger('helper_module')->error('An error occurred while loading the NotificationHelper plugin: @message', [
+      '@message' => $e->getMessage(),
+    ]);
+  }
+}
+
+/**
+ * Implements hook_ENTITY_TYPE_insert() for node entities.
+ *
+ * Tells the members a new item is shared with (NotificationHelper).
+ */
+function helper_module_node_insert(\Drupal\node\NodeInterface $node): void {
+  $helper_manager = \Drupal::service('plugin.manager.helper');
+  try {
+    $notification_helper = $helper_manager->createInstance('notifications');
+    if (method_exists($notification_helper, 'itemSaved')) {
+      $notification_helper->itemSaved($node);
+    }
+    else {
+      throw new \LogicException('The NotificationHelper plugin is missing the required method itemSaved.');
+    }
+  }
+  catch (\Exception $e) {
+    \Drupal::logger('helper_module')->error('An error occurred while loading the NotificationHelper plugin: @message', [
       '@message' => $e->getMessage(),
     ]);
   }
@@ -449,6 +487,7 @@ function helper_module_preprocess_user(array &$variables): void {
  * Private account on the Account form (ProfilePrivacyHelper): an empty
  * setting shows ticked, and on the member's own private account the box is
  * locked until they confirm it's them (ConfirmIdentityHelper).
+ * Notification switches (NotificationHelper): one never saved shows on.
  */
 function helper_module_form_user_form_alter(array &$form, FormStateInterface $form_state): void {
   $helper_manager = \Drupal::service('plugin.manager.helper');
@@ -463,6 +502,20 @@ function helper_module_form_user_form_alter(array &$form, FormStateInterface $fo
   }
   catch (\Exception $e) {
     \Drupal::logger('helper_module')->error('An error occurred while loading the ProfilePrivacyHelper plugin: @message', [
+      '@message' => $e->getMessage(),
+    ]);
+  }
+  try {
+    $notification_helper = $helper_manager->createInstance('notifications');
+    if (method_exists($notification_helper, 'alterAccountForm')) {
+      $notification_helper->alterAccountForm($form, $form_state);
+    }
+    else {
+      throw new \LogicException('The NotificationHelper plugin is missing the required method alterAccountForm.');
+    }
+  }
+  catch (\Exception $e) {
+    \Drupal::logger('helper_module')->error('An error occurred while loading the NotificationHelper plugin: @message', [
       '@message' => $e->getMessage(),
     ]);
   }

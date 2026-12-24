@@ -4,13 +4,20 @@ declare(strict_types=1);
 
 namespace Drupal\helper_module\Plugin\Helper;
 
+use Drupal\Component\Utility\Unicode;
+use Drupal\Core\Entity\EntityFormInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Field\FieldConfigInterface;
+use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
+use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\danse\Entity\EventInterface;
 use Drupal\danse\Entity\NotificationInterface;
 use Drupal\danse\Service as DanseService;
+use Drupal\danse_generic\Service as GenericService;
 use Drupal\helper_module\Attribute\Helper;
+use Drupal\node\NodeInterface;
 use Drupal\user\UserInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
@@ -36,6 +43,16 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  *
  * open() and markAllSeen() are for the member reading them: used by
  * NotificationController.
+ *
+ * itemSaved() reports sharing: who was added to or taken off an item's
+ * Shared with, and changes to a shared item. Any content type with the
+ * Audience and Shared with fields (AudienceHelper) takes part. Changes to
+ * owner-only fields (dates, notes: ProfilePrivacyHelper) report nothing.
+ * Used by helper_module_node_insert() and helper_module_node_update().
+ *
+ * alterAccountForm() sets up the switches on the Account form: used by
+ * helper_module_form_user_form_alter(). Only the member and admins may see
+ * them (isSwitch(), used by ProfilePrivacyHelper::fieldAccess()).
  */
 #[Helper(
   id: 'notifications',
@@ -69,6 +86,8 @@ class NotificationHelper extends HelperBase implements ContainerFactoryPluginInt
     mixed $plugin_definition,
     private readonly EntityTypeManagerInterface $entityTypeManager,
     private readonly ?DanseService $danse,
+    private readonly ?GenericService $generic,
+    private readonly AccountProxyInterface $currentUser,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
   }
@@ -83,6 +102,8 @@ class NotificationHelper extends HelperBase implements ContainerFactoryPluginInt
       $plugin_definition,
       $container->get('entity_type.manager'),
       $container->get('danse.service', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+      $container->get('danse_generic', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+      $container->get('current_user'),
     );
   }
 
@@ -170,6 +191,154 @@ class NotificationHelper extends HelperBase implements ContainerFactoryPluginInt
     foreach ($notifications as $notification) {
       if ($notification instanceof NotificationInterface) {
         $notification->markSeen();
+      }
+    }
+  }
+
+  /**
+   * Reports sharing changes after an item is saved.
+   *
+   * Someone taken off is told only when they can't see the item any more:
+   * making it public takes nobody's access away.
+   */
+  public function itemSaved(NodeInterface $item): void {
+    $actor = $this->entityTypeManager->getStorage('user')->load($this->currentUser->id());
+    // Nobody to name (cron, drush): report nothing.
+    if (!$this->generic || !$actor instanceof UserInterface || $actor->isAnonymous()) {
+      return;
+    }
+    $original = $item->getOriginal();
+    $before = $original instanceof NodeInterface ? $this->sharedWith($original) : [];
+    $now = $this->sharedWith($item);
+    if (!$before && !$now) {
+      return;
+    }
+
+    $added = array_values(array_diff($now, $before));
+    $stayed = array_values(array_intersect($now, $before));
+    $gone = [];
+    $left = array_diff($before, $now);
+    if ($left) {
+      $this->entityTypeManager->getAccessControlHandler('node')->resetCache();
+      foreach ($this->entityTypeManager->getStorage('user')->loadMultiple($left) as $account) {
+        if (!$item->access('view', $account)) {
+          $gone[] = (int) $account->id();
+        }
+      }
+    }
+
+    $who = $actor->getDisplayName();
+    $title = $item->label();
+    $url = '/node/' . $item->id();
+    $by = (int) $actor->id();
+    $this->report('shared', "$who shared “{$title}” with you", $added, $by, $url);
+    foreach ($gone as $uid) {
+      $this->report('shared', "$who stopped sharing “{$title}” with you", [$uid], $by, "/user/$uid/shared-with-me");
+    }
+    if (!$stayed) {
+      return;
+    }
+    foreach ($this->entityTypeManager->getStorage('user')->loadMultiple([...$added, ...$gone]) as $account) {
+      $name = $account->getDisplayName();
+      $text = in_array((int) $account->id(), $added, TRUE) ? "$who added $name to “{$title}”" : "$who removed $name from “{$title}”";
+      $this->report('shared_changed', $text, $stayed, $by, $url, (int) $account->id());
+    }
+    if ($original instanceof NodeInterface && $this->contentChanged($item, $original)) {
+      $this->report('shared_changed', "$who updated “{$title}”", $stayed, $by, $url);
+    }
+  }
+
+  /**
+   * Creates one DANSE event for these members.
+   *
+   * DANSE merges events with the same data until they are read or emailed,
+   * so $about keeps "added Ann" and "added Bob" apart.
+   */
+  private function report(string $type, string $text, array $to, int $actor, string $url, int $about = 0): void {
+    if ($to) {
+      sort($to);
+      $this->generic?->createDanseEvent($type, Unicode::truncate($text, 255, TRUE, TRUE), [
+        'type' => $type,
+        'to' => $to,
+        'actor' => $actor,
+        'url' => $url,
+        'about' => $about,
+      ]);
+    }
+  }
+
+  /**
+   * The members an item is shared with now; none unless Specific people.
+   *
+   * @return int[]
+   *   Account IDs.
+   */
+  private function sharedWith(NodeInterface $item): array {
+    if (!$item->isPublished()
+      || !$item->hasField(AudienceHelper::AUDIENCE_FIELD)
+      || !$item->hasField(AudienceHelper::SHARED_FIELD)
+      || $item->get(AudienceHelper::AUDIENCE_FIELD)->value !== 'specific') {
+      return [];
+    }
+    $uids = array_map('intval', array_column($item->get(AudienceHelper::SHARED_FIELD)->getValue(), 'target_id'));
+    return array_values(array_unique(array_filter($uids)));
+  }
+
+  /**
+   * Whether the title or a field the others may see changed.
+   */
+  private function contentChanged(NodeInterface $item, NodeInterface $original): bool {
+    if ($item->label() !== $original->label()) {
+      return TRUE;
+    }
+    $skip = [
+      AudienceHelper::AUDIENCE_FIELD,
+      AudienceHelper::SHARED_FIELD,
+      ...ProfilePrivacyHelper::OWNER_ONLY_FIELDS,
+    ];
+    foreach ($item->getFieldDefinitions() as $name => $definition) {
+      if ($definition instanceof FieldConfigInterface
+        && !in_array($name, $skip, TRUE)
+        && !$item->get($name)->equals($original->get($name))) {
+        return TRUE;
+      }
+    }
+    return FALSE;
+  }
+
+  /**
+   * Whether a member field is one of the notification switches.
+   */
+  public static function isSwitch(string $field): bool {
+    return $field === self::ALL_FIELD || str_starts_with($field, self::TYPE_FIELD_PREFIX);
+  }
+
+  /**
+   * The notification switches on the Account form.
+   *
+   * - A switch that was never saved shows on: it counts as on (isOn()), but
+   *   core's checkbox shows an empty value as off (BooleanCheckboxWidget),
+   *   so saving the form would turn everything off.
+   * - With All notifications off, the switches per type are hidden; they
+   *   keep their settings.
+   */
+  public function alterAccountForm(array &$form, FormStateInterface $form_state): void {
+    $form_object = $form_state->getFormObject();
+    $member = $form_object instanceof EntityFormInterface ? $form_object->getEntity() : NULL;
+    if (!$member instanceof UserInterface) {
+      return;
+    }
+    foreach (array_keys($member->getFieldDefinitions()) as $name) {
+      // BooleanCheckboxWidget handles its own values (multiple_values: TRUE),
+      // so the checkbox sits at widget/value, with no delta.
+      if (!self::isSwitch($name) || !isset($form[$name]['widget']['value'])) {
+        continue;
+      }
+      if ($member->get($name)->isEmpty()) {
+        $form[$name]['widget']['value']['#default_value'] = TRUE;
+      }
+      if ($name !== self::ALL_FIELD && isset($form[self::ALL_FIELD]['widget']['value'])) {
+        $form[$name]['#states']['visible'][':input[name="' . self::ALL_FIELD . '[value]"]'] = ['checked' => TRUE];
       }
     }
   }
