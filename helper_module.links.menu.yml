@@ -14,10 +14,18 @@ helper_module.account_bucket_list:
   class: Drupal\helper_module\Plugin\Menu\CurrentUserLink
   weight: -4
 
-# Followers and Follow requests are not account tabs; they live here.
+# Followers, Following and Follow requests are not account tabs; they live here.
 helper_module.account_followers:
   title: 'Followers'
   route_name: view.tc_followers.page_1
+  menu_name: account
+  class: Drupal\helper_module\Plugin\Menu\CurrentUserLink
+  weight: -3
+
+# Same weight as Followers: equal weights sort by title, so it comes right after.
+helper_module.account_following:
+  title: 'Following'
+  route_name: view.tc_followers.page_2
   menu_name: account
   class: Drupal\helper_module\Plugin\Menu\CurrentUserLink
   weight: -3
