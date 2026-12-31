@@ -32,9 +32,11 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  *   An empty Private account counts as private, as on the profile page.
  * - Contact: only between mutual followers, or for admins (decided
  *   December 21), on every account.
- * - Owner-only fields: trip dates, stop dates and stop notes are shown only
- *   to the item's owner and admins, wherever the item is read (pages,
- *   Views, JSON:API, REST).
+ * - Owner-only fields: trip dates, stop dates, stop notes, and a check-in's
+ *   location, accuracy, date and time are shown only to the item's owner
+ *   and admins, wherever the item is read (pages, Views, JSON:API, REST).
+ *   Only admins may filter or sort on them through JSON:API, so a hidden
+ *   value can't be worked out (filterAccess()).
  * - Going public: a member makes their own account public only with their
  *   password (ConfirmIdentityHelper, 10 minutes). On the Account form,
  *   switching Private account off opens a "Make your account public?"
@@ -45,6 +47,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  *
  * The field rules are field access, so every place that renders or serves
  * a field follows them. Used by helper_module_entity_field_access(),
+ * helper_module_jsonapi_entity_field_filter_access(),
  * helper_module_preprocess_user(), helper_module_form_user_form_alter(),
  * helper_module_entity_bundle_field_info_alter(), ContactRouteSubscriber
  * and PrivateAccountConfirmedConstraintValidator.
@@ -84,6 +87,18 @@ class ProfilePrivacyHelper extends HelperBase implements ContainerFactoryPluginI
     'field_trip_end',
     'field_stop_date',
     'field_stop_notes',
+    'field_check_in_location',
+    'field_check_in_accuracy',
+  ];
+
+  /**
+   * Fields every content type has that are owner-only on some types.
+   *
+   * Content type => field names. A check-in's created date is the time of
+   * the visit; other content keeps its dates.
+   */
+  public const OWNER_ONLY_TYPE_FIELDS = [
+    'check_in' => ['created', 'changed', 'revision_timestamp'],
   ];
 
   /**
@@ -191,7 +206,7 @@ class ProfilePrivacyHelper extends HelperBase implements ContainerFactoryPluginI
         ->addCacheTags($this->followTags((int) $entity->id(), (int) $account->id()));
     }
 
-    if ($entity instanceof NodeInterface && in_array($name, self::OWNER_ONLY_FIELDS, TRUE)) {
+    if ($entity instanceof NodeInterface && $this->isOwnerOnly($name, $entity->bundle())) {
       $owner = $account->isAuthenticated() && (int) $entity->getOwnerId() === (int) $account->id();
       return AccessResult::forbiddenIf(!$owner && !$account->hasPermission('bypass node access'))
         ->cachePerUser()
@@ -199,6 +214,30 @@ class ProfilePrivacyHelper extends HelperBase implements ContainerFactoryPluginI
     }
 
     return AccessResult::neutral();
+  }
+
+  /**
+   * Whether JSON:API may filter or sort on a field: owner-only, admins only.
+   *
+   * JSON:API asks before it has any item, so the owner can't be told apart
+   * here and fieldAccess() has no answer. Core passes the shared created,
+   * changed and revision dates without a content type, so those are not
+   * refused; check-ins stay out of others' results through their audience.
+   */
+  public function filterAccess(FieldDefinitionInterface $field_definition, AccountInterface $account): AccessResultInterface {
+    if ($field_definition->getTargetEntityTypeId() !== 'node' || !$this->isOwnerOnly($field_definition->getName(), $field_definition->getTargetBundle())) {
+      return AccessResult::neutral();
+    }
+    return AccessResult::forbiddenIf(!$account->hasPermission('bypass node access'))
+      ->cachePerPermissions();
+  }
+
+  /**
+   * Whether a content field is for the item's owner and admins only.
+   */
+  protected function isOwnerOnly(string $name, ?string $type): bool {
+    return in_array($name, self::OWNER_ONLY_FIELDS, TRUE)
+      || in_array($name, self::OWNER_ONLY_TYPE_FIELDS[$type ?? ''] ?? [], TRUE);
   }
 
   /**

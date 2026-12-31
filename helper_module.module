@@ -427,8 +427,9 @@ function helper_module_node_insert(\Drupal\node\NodeInterface $node): void {
  *
  * Private profiles and owner-only fields (ProfilePrivacyHelper): on a
  * private account only followers see more than the name, picture and
- * banner; trip and stop dates and stop notes only for the owner. Covers
- * pages, Views, JSON:API and REST alike.
+ * banner; trip and stop dates, stop notes, and a check-in's location,
+ * accuracy, date and time only for the owner and admins. Covers pages,
+ * Views, JSON:API and REST alike.
  */
 function helper_module_entity_field_access(string $operation, \Drupal\Core\Field\FieldDefinitionInterface $field_definition, \Drupal\Core\Session\AccountInterface $account, ?\Drupal\Core\Field\FieldItemListInterface $items = NULL): \Drupal\Core\Access\AccessResultInterface {
   $helper_manager = \Drupal::service('plugin.manager.helper');
@@ -448,6 +449,30 @@ function helper_module_entity_field_access(string $operation, \Drupal\Core\Field
       return \Drupal\Core\Access\AccessResult::forbidden()->setCacheMaxAge(0);
     }
     return \Drupal\Core\Access\AccessResult::neutral();
+  }
+}
+
+/**
+ * Implements hook_jsonapi_entity_field_filter_access().
+ *
+ * Only admins may filter or sort on owner-only fields through JSON:API, so
+ * a hidden value can't be worked out (ProfilePrivacyHelper).
+ */
+function helper_module_jsonapi_entity_field_filter_access(\Drupal\Core\Field\FieldDefinitionInterface $field_definition, \Drupal\Core\Session\AccountInterface $account): \Drupal\Core\Access\AccessResultInterface {
+  $helper_manager = \Drupal::service('plugin.manager.helper');
+  try {
+    $privacy_helper = $helper_manager->createInstance('profile_privacy');
+    if (method_exists($privacy_helper, 'filterAccess')) {
+      return $privacy_helper->filterAccess($field_definition, $account);
+    }
+    throw new \LogicException('The ProfilePrivacyHelper plugin is missing the required method filterAccess.');
+  }
+  catch (\Exception $e) {
+    \Drupal::logger('helper_module')->error('An error occurred while loading the ProfilePrivacyHelper plugin: @message', [
+      '@message' => $e->getMessage(),
+    ]);
+    // Fail closed: no filtering on content fields.
+    return \Drupal\Core\Access\AccessResult::forbiddenIf($field_definition->getTargetEntityTypeId() === 'node')->setCacheMaxAge(0);
   }
 }
 
