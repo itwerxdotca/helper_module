@@ -143,3 +143,24 @@ helper_module.notifications_seen:
     _csrf_request_header_token: 'TRUE'
   options:
     no_cache: TRUE
+
+# Check-ins (CheckInController, CheckInHelper): POST latitude, longitude,
+# accuracy and Make public as JSON, JSON back. With core's X-CSRF-Token
+# header from /session/token, fetched when the button is tapped, because
+# place pages can come from the installed app's cache.
+helper_module.check_in:
+  path: '/check-in/{node}'
+  defaults:
+    _controller: '\Drupal\helper_module\Controller\CheckInController::checkIn'
+  methods: [POST]
+  requirements:
+    _user_is_logged_in: 'TRUE'
+    _csrf_request_header_token: 'TRUE'
+    _entity_access: 'node.view'
+    node: \d+
+  options:
+    no_cache: TRUE
+    parameters:
+      node:
+        type: entity:node
+        bundle: [listing, point_of_interest]
