@@ -12,10 +12,10 @@ use Drupal\helper_module\Attribute\Helper;
 /**
  * Sends a logged-in member from a shared page to their own account page.
  *
- * /trips and /bucket-list (page_2 of the tc_trips_itineraries and tc_trips
- * Views) are the same pages for whoever is logged in. A logged-in member is
- * sent on to their own copy under their account (page_1,
- * user/{user}/trips and user/{user}/bucket-list). The URL is built from the
+ * /trips, /bucket-list and /check-ins (page_2 of the tc_trips_itineraries,
+ * tc_trips and tc_check_ins Views) are the same pages for whoever is logged
+ * in. A logged-in member is sent on to their own copy under their account
+ * (page_1, e.g. user/{user}/trips). The URL is built from the
  * route, so UserRealNamePathProcessor gives the real-name URL, e.g.
  * /user/ron-mac-quarrie/trips. Visitors who are not logged in stay on the
  * shared page and see its login prompt; after logging in they come back to
@@ -26,7 +26,7 @@ use Drupal\helper_module\Attribute\Helper;
 #[Helper(
   id: 'own_page_redirect',
   label: new TranslatableMarkup('Own page redirect'),
-  description: new TranslatableMarkup('Sends a logged-in member from /trips and /bucket-list to their own account page.'),
+  description: new TranslatableMarkup('Sends a logged-in member from /trips, /bucket-list and /check-ins to their own account page.'),
   weight: 30,
 )]
 class OwnPageRedirectHelper extends HelperBase {
@@ -37,6 +37,7 @@ class OwnPageRedirectHelper extends HelperBase {
   public const OWN_PAGES = [
     'view.tc_trips_itineraries.page_2' => 'view.tc_trips_itineraries.page_1',
     'view.tc_trips.page_2' => 'view.tc_trips.page_1',
+    'view.tc_check_ins.page_2' => 'view.tc_check_ins.page_1',
   ];
 
   /**

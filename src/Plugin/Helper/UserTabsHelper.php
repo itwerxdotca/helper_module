@@ -19,13 +19,13 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 /**
  * Account tabs.
  *
- * The owner and people who can administer users get four tabs: Profile,
- * My trips, My bucket list and Settings ("View" shows as Profile, "Edit" as
- * Settings), also on the profile page itself. Under Settings a second row:
- * Account (the edit form itself, helper_module.links.task.yml), Address
+ * The owner and people who can administer users get five tabs: Profile, My
+ * trips, My bucket list, My check-ins and Settings ("View" shows as Profile,
+ * "Edit" as Settings), also on the profile page itself. Under Settings a second
+ * row: Account (the edit form itself, helper_module.links.task.yml), Address
  * book, Payment methods and Orders (Commerce's tabs, moved under Settings by
  * alterTaskDefinitions()). Any other tab they may use (Contact, Newsletters,
- * Shortcuts and the like) goes under a fifth tab, More, which links to the
+ * Shortcuts and the like) goes under a sixth tab, More, which links to the
  * first of them and shows them as a second row on their pages.
  *
  * Everyone else: no tabs on the profile page (its buttons, Follow, Contact
@@ -38,7 +38,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 #[Helper(
   id: 'user_tabs',
   label: new TranslatableMarkup('Account tabs'),
-  description: new TranslatableMarkup('Arranges the account tabs: four main tabs, Settings and More rows, View and Contact only on other members\' pages.'),
+  description: new TranslatableMarkup('Arranges the account tabs: five main tabs, Settings and More rows, View and Contact only on other members\' pages.'),
   weight: 30,
 )]
 class UserTabsHelper extends HelperBase implements ContainerFactoryPluginInterface {
@@ -55,7 +55,8 @@ class UserTabsHelper extends HelperBase implements ContainerFactoryPluginInterfa
     'entity.user.canonical' => 0,
     'view.tc_trips_itineraries.page_1' => 1,
     'view.tc_trips.page_1' => 2,
-    'entity.user.edit_form' => 3,
+    'view.tc_check_ins.page_1' => 3,
+    'entity.user.edit_form' => 4,
   ];
 
   /**
@@ -77,7 +78,7 @@ class UserTabsHelper extends HelperBase implements ContainerFactoryPluginInterfa
   /**
    * Weight of the More tab: after Settings.
    */
-  public const MORE_WEIGHT = 4;
+  public const MORE_WEIGHT = 5;
 
   /**
    * Constructs a UserTabsHelper object.
@@ -161,7 +162,7 @@ class UserTabsHelper extends HelperBase implements ContainerFactoryPluginInterfa
   }
 
   /**
-   * Main row of four tabs plus More, for the owner and admins.
+   * Main row of five tabs plus More, for the owner and admins.
    */
   protected function arrangeOwnerTabs(array &$data): void {
     $labels = [
