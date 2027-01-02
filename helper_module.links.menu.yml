@@ -14,6 +14,15 @@ helper_module.account_bucket_list:
   class: Drupal\helper_module\Plugin\Menu\CurrentUserLink
   weight: -4
 
+# Same weight as My bucket list: equal weights sort by title, so it comes right
+# after.
+helper_module.account_check_ins:
+  title: 'My check-ins'
+  route_name: view.tc_check_ins.page_1
+  menu_name: account
+  class: Drupal\helper_module\Plugin\Menu\CurrentUserLink
+  weight: -4
+
 # Followers, Following and Follow requests are not account tabs; they live here.
 helper_module.account_followers:
   title: 'Followers'
