@@ -286,6 +286,9 @@ class NotificationHelper extends HelperBase implements ContainerFactoryPluginInt
 
   /**
    * Whether the title or a field the others may see changed.
+   *
+   * A check-in's Verified changes only when the member tries again at the
+   * place, so a notice about it would tell others when that was.
    */
   private function contentChanged(NodeInterface $item, NodeInterface $original): bool {
     if ($item->label() !== $original->label()) {
@@ -294,6 +297,7 @@ class NotificationHelper extends HelperBase implements ContainerFactoryPluginInt
     $skip = [
       AudienceHelper::AUDIENCE_FIELD,
       AudienceHelper::SHARED_FIELD,
+      'field_check_in_verified',
       ...ProfilePrivacyHelper::OWNER_ONLY_FIELDS,
     ];
     foreach ($item->getFieldDefinitions() as $name => $definition) {

@@ -37,6 +37,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  *   and admins, wherever the item is read (pages, Views, JSON:API, REST).
  *   Only admins may filter or sort on them through JSON:API, so a hidden
  *   value can't be worked out (filterAccess()).
+ * - Sharing-only content: a check-in's owner may change its Audience and
+ *   Shared with, and nothing else (sharingOnly()).
  * - Going public: a member makes their own account public only with their
  *   password (ConfirmIdentityHelper, 10 minutes). On the Account form,
  *   switching Private account off opens a "Make your account public?"
@@ -100,6 +102,14 @@ class ProfilePrivacyHelper extends HelperBase implements ContainerFactoryPluginI
   public const OWNER_ONLY_TYPE_FIELDS = [
     'check_in' => ['created', 'changed', 'revision_timestamp'],
   ];
+
+  /**
+   * Content types whose owner may change only who it is shared with.
+   *
+   * The server makes a check-in (CheckInHelper); afterwards its owner can
+   * change its Audience and Shared with, and nothing else.
+   */
+  public const SHARING_ONLY_TYPES = ['check_in'];
 
   /**
    * The form key of the "Make your account public?" pop-up.
@@ -179,10 +189,14 @@ class ProfilePrivacyHelper extends HelperBase implements ContainerFactoryPluginI
   /**
    * Field access for member fields and owner-only fields.
    *
-   * Viewing only; editing stays with the forms and permissions. Results vary
-   * by viewer and are cleared when the member, the item or a follow changes.
+   * Viewing: results vary by viewer and are cleared when the member, the item
+   * or a follow changes. Editing stays with the forms and permissions, except
+   * on content whose owner may change only its sharing (sharingOnly()).
    */
   public function fieldAccess(string $operation, FieldDefinitionInterface $field_definition, AccountInterface $account, ?FieldItemListInterface $items = NULL): AccessResultInterface {
+    if ($operation === 'edit' && $items !== NULL) {
+      return $this->sharingOnly($items, $account);
+    }
     if ($operation !== 'view' || $items === NULL) {
       return AccessResult::neutral();
     }
@@ -217,12 +231,30 @@ class ProfilePrivacyHelper extends HelperBase implements ContainerFactoryPluginI
   }
 
   /**
+   * Edit access on content whose owner may change only who it is shared with.
+   *
+   * Everything but Audience and Shared with is refused to all but admins, so
+   * those fields are left off the edit form and refused by JSON:API.
+   */
+  protected function sharingOnly(FieldItemListInterface $items, AccountInterface $account): AccessResultInterface {
+    $entity = $items->getEntity();
+    if (!$entity instanceof NodeInterface
+      || !in_array($entity->bundle(), self::SHARING_ONLY_TYPES, TRUE)
+      || in_array($items->getName(), [AudienceHelper::AUDIENCE_FIELD, AudienceHelper::SHARED_FIELD], TRUE)) {
+      return AccessResult::neutral();
+    }
+    return AccessResult::forbiddenIf(!$account->hasPermission('bypass node access'))
+      ->cachePerPermissions();
+  }
+
+  /**
    * Whether JSON:API may filter or sort on a field: owner-only, admins only.
    *
    * JSON:API asks before it has any item, so the owner can't be told apart
    * here and fieldAccess() has no answer. Core passes the shared created,
-   * changed and revision dates without a content type, so those are not
-   * refused; check-ins stay out of others' results through their audience.
+   * changed and revision dates without a content type, unless the type has
+   * its own setting for them (core.base_field_override.node.check_in.created
+   * and so on, site config): that is what gets them refused on check-ins.
    */
   public function filterAccess(FieldDefinitionInterface $field_definition, AccountInterface $account): AccessResultInterface {
     if ($field_definition->getTargetEntityTypeId() !== 'node' || !$this->isOwnerOnly($field_definition->getName(), $field_definition->getTargetBundle())) {

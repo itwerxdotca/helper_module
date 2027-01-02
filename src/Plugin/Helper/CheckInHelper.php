@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\helper_module\Plugin\Helper;
 
 use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Component\Plugin\PluginManagerInterface;
 use Drupal\Component\Utility\Html;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
@@ -15,14 +16,18 @@ use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\helper_module\Attribute\Helper;
 use Drupal\node\NodeInterface;
+use Drupal\user\UserInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
  * Checks a member in to a listing or point of interest.
  *
  * Used by CheckInController (POST /check-in/{node}). Members have no
- * permission to create, edit or delete a check-in (content type check_in);
- * only this helper saves one, as Only me, with the member as author.
+ * permission to create or delete a check-in (content type check_in); only
+ * this helper makes one, with the member as author. It starts at Followers
+ * on a private account and Public on a public one, as a trip does
+ * (startingAudience()). Afterwards the member can change who it is shared
+ * with, and nothing else (ProfilePrivacyHelper::sharingOnly()).
  *
  * Verified means: within MAX_DISTANCE of the place, accuracy of
  * MAX_ACCURACY or better, and no travel over MAX_SPEED in a straight line
@@ -86,6 +91,7 @@ class CheckInHelper extends HelperBase implements ContainerFactoryPluginInterfac
     private readonly TimeInterface $time,
     private readonly ConfigFactoryInterface $configFactory,
     private readonly LoggerChannelFactoryInterface $loggerFactory,
+    private readonly PluginManagerInterface $helperManager,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
   }
@@ -103,6 +109,7 @@ class CheckInHelper extends HelperBase implements ContainerFactoryPluginInterfac
       $container->get('datetime.time'),
       $container->get('config.factory'),
       $container->get('logger.factory'),
+      $container->get('plugin.manager.helper'),
     );
   }
 
@@ -185,10 +192,11 @@ class CheckInHelper extends HelperBase implements ContainerFactoryPluginInterfac
       'uid' => $account->id(),
       'status' => NodeInterface::PUBLISHED,
       'field_place' => $place->id(),
+      // Only on a new one: a retry keeps what the member chose since.
+      'field_audience' => $this->startingAudience($account),
     ]);
     $check_in->setTitle($place->label());
     $check_in->setCreatedTime($now);
-    $check_in->set('field_audience', 'only_me');
     $check_in->set('field_check_in_public', (int) $public);
     $check_in->set('field_check_in_location', ['lat' => $latitude, 'lng' => $longitude]);
     // Whole metres, rounded up; capped at what the field can hold.
@@ -200,6 +208,27 @@ class CheckInHelper extends HelperBase implements ContainerFactoryPluginInterfac
       return $this->result('verified', $this->t("You're checked in to @place.", ['@place' => $place->label()]));
     }
     return $this->result('not_verified', $this->t('Your check-in is saved, but not verified. @why', ['@why' => implode(' ', $reasons)]), array_keys($reasons));
+  }
+
+  /**
+   * Who a new check-in is shared with: as a new trip, by the account.
+   *
+   * @return string
+   *   'followers' on a private account, 'public' on a public one; 'only_me'
+   *   when the account can't be read, so nothing is shared by mistake.
+   */
+  protected function startingAudience(AccountInterface $account): string {
+    try {
+      $member = $this->entityTypeManager->getStorage('user')->load($account->id());
+      $privacy_helper = $this->helperManager->createInstance('profile_privacy');
+      if ($member instanceof UserInterface && method_exists($privacy_helper, 'isPrivate')) {
+        return $privacy_helper->isPrivate($member) ? 'followers' : 'public';
+      }
+    }
+    catch (\Exception $e) {
+      $this->loggerFactory->get('helper_module')->error('A new check-in starts at Only me: the account could not be read (@type).', ['@type' => get_class($e)]);
+    }
+    return 'only_me';
   }
 
   /**
